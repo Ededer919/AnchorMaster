@@ -12,6 +12,7 @@ namespace AnchorMaster.Workshop
         public int LevelIndex { get; private set; }
         public int LevelCount { get; private set; }
         public WorkshopLevel Level { get; private set; }
+        WorkshopLevel[] workshopLevels = new WorkshopLevel[0];
         public IReadOnlyList<BlockPlan> Blueprint => plan;
         public int BrokenConnections { get; private set; }
         public bool Won { get; private set; }
@@ -32,6 +33,7 @@ namespace AnchorMaster.Workshop
         int previousCameraMask;
         Sprite square, circle;
         Material lineMaterial;
+        Material ropeMaterial;
         WorkshopTool tool;
         Vector2Int? draggedCell, selectedEndpoint;
         float elapsed, shake;
@@ -56,6 +58,7 @@ namespace AnchorMaster.Workshop
             public LineRenderer line;
             public bool reinforced, ground, broken;
             public float stress;
+            public Vector2 anchorA, groundPoint;
         }
 
         void Start() { if (!initialized) Initialize(0); }
@@ -81,14 +84,28 @@ namespace AnchorMaster.Workshop
                 square = MakeSprite(false); circle = MakeSprite(true);
                 lineMaterial = new Material(Shader.Find("Sprites/Default"));
                 ownedAssets.Add(lineMaterial);
+                // Rope texture for anchor/link lines (grayscale so vertex colors tint cleanly).
+                var ropeTex = Resources.Load<Texture2D>("UI/Sprites/Objects/RopeTexture");
+                if (ropeTex != null)
+                {
+                    ropeMaterial = new Material(Shader.Find("Sprites/Default"));
+                    ropeMaterial.mainTexture = ropeTex;
+                    // Tile the braid along the rope while clamping its cross-section to avoid edge seams.
+                    ropeMaterial.mainTextureScale = new Vector2(1f, 1f);
+                    ropeTex.wrapModeU = TextureWrapMode.Repeat;
+                    ropeTex.wrapModeV = TextureWrapMode.Clamp;
+                    ropeTex.filterMode = FilterMode.Bilinear;
+                    ropeTex.anisoLevel = 4;
+                    ownedAssets.Add(ropeMaterial);
+                }
             }
-            var availableLevels = Resources.LoadAll<WorkshopLevel>("WorkshopLevels")
+            workshopLevels = Resources.LoadAll<WorkshopLevel>("WorkshopLevels")
                 .OrderBy(level => LevelSortNumber(level.name))
                 .ThenBy(level => level.name, System.StringComparer.Ordinal).ToArray();
-            LevelCount = availableLevels.Length;
-            LevelIndex = Mathf.Clamp(index, 0, Mathf.Max(0, availableLevels.Length - 1));
+            LevelCount = workshopLevels.Length;
+            LevelIndex = Mathf.Clamp(index, 0, Mathf.Max(0, workshopLevels.Length - 1));
             if (ownsDefaultLevel) DestroyOwned(Level);
-            Level = availableLevels.Length > 0 ? availableLevels[LevelIndex] : null;
+            Level = workshopLevels.Length > 0 ? workshopLevels[LevelIndex] : null;
             ownsDefaultLevel = Level == null;
             if (ownsDefaultLevel) Level = WorkshopLevel.CreateDefault(Mathf.Min(LevelIndex, 4));
             ResetBlueprint();
@@ -138,7 +155,8 @@ namespace AnchorMaster.Workshop
             int quota = kind == MaterialKind.Wood ? Level.wood : kind == MaterialKind.Steel ? Level.steel : Level.stone;
             return quota - plan.Count(b => !b.preset && b.material == kind);
         }
-        public bool CanPlace(Vector2Int cell) => cell.x >= -5 && cell.x <= 5 && cell.y >= -2 && cell.y <= 3 && plan.All(b => b.cell != cell);
+        public bool CanPlace(Vector2Int cell) => cell.x >= Level.GridMinX && cell.x <= Level.GridMaxX
+            && cell.y >= Level.GridMinY && cell.y <= Level.GridMaxY && plan.All(b => b.cell != cell);
 
         public bool Place(MaterialKind material, Vector2Int cell)
         {
@@ -152,7 +170,7 @@ namespace AnchorMaster.Workshop
         {
             if (CurrentPhase != Phase.Build) return false;
             var block = plan.Find(b => b.cell == cell);
-            if (block == null || block.material == MaterialKind.Balloon || cell.y != -2)
+            if (block == null || block.material == MaterialKind.Balloon || cell.y != Level.GroundY)
             { Feedback = "地锚只能固定最底层、紧邻地面的部件。"; return false; }
             if (!block.grounded && UsedAnchors >= Level.anchors) { Feedback = "锚点已用完，可撤销或移除已有锚点。"; return false; }
             SaveUndo(); block.grounded = !block.grounded; RebuildWorld();
@@ -205,11 +223,18 @@ namespace AnchorMaster.Workshop
         {
             ConfigureCamera();
             if (placementPreview != null) placementPreview.SetActive(false);
+            if (showLevelSelect)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) showLevelSelect = false;
+                return;
+            }
             if (CurrentPhase != Phase.Build) return;
             if (Input.GetKeyDown(KeyCode.Z)) Undo();
             if (Input.GetKeyDown(KeyCode.Space)) StartTrial();
             if (Input.GetKeyDown(KeyCode.Escape)) { draggedCell = null; selectedEndpoint = null; tool = WorkshopTool.Move; }
-            var mouse = new Vector2(Input.mousePosition.x / Screen.width * 1440, (1 - Input.mousePosition.y / Screen.height) * 900);
+            GetHudLayout(out float hudScale, out Vector2 hudOffset);
+            var mouse = new Vector2((Input.mousePosition.x - hudOffset.x) / hudScale,
+                (Screen.height - Input.mousePosition.y - hudOffset.y) / hudScale);
             if (!new Rect(330, 140, 810, 645).Contains(mouse))
             {
                 if (Input.GetMouseButtonUp(0) && draggedCell.HasValue) { draggedCell = null; RebuildWorld(); }
@@ -284,10 +309,10 @@ namespace AnchorMaster.Workshop
             {
                 if (link.joint != null)
                 {
-                    float accumulatedLoad = AccumulatedWindLoad(link, direction, envelope * gust);
+                    float measuredLoad = link.joint.GetReactionForce(1 / dt).magnitude;
                     link.stress = Mathf.Max(link.stress,
-                        Mathf.Clamp01(accumulatedLoad / link.joint.breakForce));
-                    if (accumulatedLoad > link.joint.breakForce)
+                        Mathf.Clamp01(measuredLoad / link.joint.breakForce));
+                    if (measuredLoad > link.joint.breakForce)
                     {
                         var failedJoint = link.joint;
                         link.joint = null;
@@ -306,7 +331,9 @@ namespace AnchorMaster.Workshop
                         link.joint.GetReactionForce(1 / dt).magnitude / link.joint.breakForce));
             }
             var targets = bodies.Values.Where(b => b.plan.material == MaterialKind.Balloon).ToList();
-            if (targets.Any(b => b.rb.position.y < -2.65f || b.rb.position.y > 3.8f || Mathf.Abs(b.rb.position.x) > 5.8f))
+            if (targets.Any(b => b.rb.position.y < Level.GridMinY - .65f
+                || b.rb.position.y > Level.GridMaxY + .8f
+                || b.rb.position.x < Level.GridMinX - .8f || b.rb.position.x > Level.GridMaxX + .8f))
                 Finish(false);
             else if (elapsed >= Level.duration) Finish(targets.Count > 0);
         }
@@ -320,17 +347,24 @@ namespace AnchorMaster.Workshop
             {
                 PlayerPrefs.SetInt("WorkshopStars" + LevelIndex, Mathf.Max(stars, PlayerPrefs.GetInt("WorkshopStars" + LevelIndex)));
                 PlayerPrefs.Save();
-                Feedback = $"全部气球保住了！评级 {new string('★', stars)}　使用锚点 {UsedAnchors}/{Level.anchors}　断裂 {BrokenConnections}";
+                Feedback = $"全部蒲公英保住了！评级 {new string('★', stars)}　使用锚点 {UsedAnchors}/{Level.anchors}　断裂 {BrokenConnections}";
             }
-            else Feedback = "有气球离开安全区。" + (firstBreak ?? "观察气球的连接与底座固定情况。") + " 点击「保留方案调整」再试。";
+            else Feedback = "有蒲公英离开安全区。" + (firstBreak ?? "观察蒲公英的连接与底座固定情况。") + " 点击「保留方案调整」再试。";
         }
 
         void ConfigureCamera()
         {
             if (viewCamera == null) return;
             viewCamera.orthographic = true;
-            viewCamera.rect = new Rect(330f / 1440, 140f / 900, 810f / 1440, 645f / 900);
-            viewCamera.orthographicSize = Mathf.Max(4.8f, 6.6f / viewCamera.aspect);
+            GetHudLayout(out float hudScale, out Vector2 hudOffset);
+            float left = hudOffset.x + 330f * hudScale;
+            float bottom = Screen.height - hudOffset.y - (140f + 645f) * hudScale;
+            viewCamera.rect = new Rect(left / Screen.width, bottom / Screen.height,
+                810f * hudScale / Screen.width, 645f * hudScale / Screen.height);
+            float boardHeight = Level != null ? Level.GridMaxY - Level.GridMinY + 1 : 6;
+            float boardWidth = Level != null ? Level.GridMaxX - Level.GridMinX + 1 : 11;
+            viewCamera.orthographicSize = Mathf.Max(4.8f, (boardHeight + 1f) * .56f,
+                (boardWidth + 1f) / Mathf.Max(.01f, viewCamera.aspect) * .56f);
             viewCamera.backgroundColor = new Color(.055f, .10f, .15f);
             viewCamera.cullingMask = 1 << 8;
             float offset = shake > 0 ? Mathf.Sin(Time.unscaledTime * 90) * .04f : 0;
@@ -353,7 +387,7 @@ namespace AnchorMaster.Workshop
                 var go = Visual(block.material.ToString(), block.cell, Vector2.one * .84f, color, AssetSprite(asset), 5);
                 // Collider dimensions are local because Visual normalizes sprite scale.
                 var collider = go.AddComponent<BoxCollider2D>();
-                collider.size = new Vector2(.84f / go.transform.localScale.x, .84f / go.transform.localScale.y);
+                collider.size = go.GetComponent<SpriteRenderer>().sprite.bounds.size;
                 var rb = go.AddComponent<Rigidbody2D>();
                 rb.bodyType = RigidbodyType2D.Kinematic;
                 rb.mass = WorkshopMaterial.Mass(block.material);
@@ -378,14 +412,22 @@ namespace AnchorMaster.Workshop
         {
             var joint = a.rb.gameObject.AddComponent<FixedJoint2D>();
             joint.autoConfigureConnectedAnchor = false;
-            // Central anchors keep visual endpoints and solver constraints in agreement.
-            joint.anchor = Vector2.zero;
+            Vector2 anchorA = Vector2.zero;
+            Vector2 groundPoint = Vector2.zero;
             if (b != null)
             {
                 joint.connectedBody = b.rb;
-                joint.connectedAnchor = b.rb.transform.InverseTransformPoint(a.rb.position);
+                joint.anchor = anchorA;
+                joint.connectedAnchor = Vector2.zero;
             }
-            else joint.connectedAnchor = a.rb.position;
+            else
+            {
+                var collider = a.rb.GetComponent<BoxCollider2D>();
+                anchorA = new Vector2(0, -collider.size.y * .5f);
+                joint.anchor = anchorA;
+                groundPoint = new Vector2(a.rb.position.x, Level.GroundY - .55f);
+                joint.connectedAnchor = groundPoint;
+            }
             bool steel = a.plan.material == MaterialKind.Steel || (b != null && b.plan.material == MaterialKind.Steel);
             bool stone = a.plan.material == MaterialKind.Stone || (b != null && b.plan.material == MaterialKind.Stone);
             // Forces in the workshop levels are roughly 8-15 N; keep material ratings in that range.
@@ -393,22 +435,12 @@ namespace AnchorMaster.Workshop
             joint.breakTorque = ground ? 1800 : reinforced ? 900 : steel ? 580 : stone ? 480 : 380;
             joint.frequency = 8; joint.dampingRatio = .85f;
             joint.enableCollision = false;
-            var line = NewLine(ground ? "地锚" : "连接", ground ? .11f : .065f, 12);
-            links.Add(new LinkView { a = a, b = b, joint = joint, line = line, reinforced = reinforced, ground = ground });
-        }
-
-        float AccumulatedWindLoad(LinkView link, float direction, float gust)
-        {
-            Vector2 a = link.a.plan.cell;
-            Vector2 b = link.b != null ? link.b.plan.cell : new Vector2(a.x, -3);
-            Vector2 midpoint = (a + b) * .5f;
-            bool vertical = Mathf.Abs(a.y - b.y) >= Mathf.Abs(a.x - b.x);
-            var loadedBodies = bodies.Values.Where(body => vertical
-                ? body.plan.cell.y >= Mathf.Max(a.y, b.y)
-                : direction > 0 ? body.plan.cell.x >= midpoint.x : body.plan.cell.x <= midpoint.x);
-            float load = loadedBodies.Sum(body => WorkshopMaterial.WindDrag(body.plan.material)
-                / Mathf.Sqrt(WorkshopMaterial.Mass(body.plan.material)));
-            return Level.windForce * gust * Mathf.Max(.25f, load);
+            var line = NewLine(ground ? "地锚" : "连接", ground ? .14f : .09f, 12, true);
+            links.Add(new LinkView
+            {
+                a = a, b = b, joint = joint, line = line, reinforced = reinforced, ground = ground,
+                anchorA = anchorA, groundPoint = groundPoint
+            });
         }
 
         void LateUpdate()
@@ -418,8 +450,10 @@ namespace AnchorMaster.Workshop
             {
                 if (link.line == null) continue;
                 if (link.broken) { link.line.enabled = false; continue; }
-                Vector3 start = link.a.rb.position;
-                Vector3 end = link.b != null ? (Vector3)link.b.rb.position : new Vector3(link.a.plan.cell.x, -2.55f);
+                Vector3 start = link.ground
+                    ? link.a.rb.transform.TransformPoint(link.anchorA)
+                    : (Vector3)link.a.rb.position;
+                Vector3 end = link.b != null ? (Vector3)link.b.rb.position : (Vector3)link.groundPoint;
                 link.line.SetPosition(0, start); link.line.SetPosition(1, end);
                 Color color = link.ground ? new Color(.7f, .48f, 1) : link.reinforced ? new Color(.25f, .8f, 1) : new Color(.50f, .62f, .65f);
                 if (CurrentPhase == Phase.Storm && !link.reinforced) color = Color.Lerp(new Color(.25f, .9f, .6f), Color.red, link.stress);
@@ -427,21 +461,33 @@ namespace AnchorMaster.Workshop
             }
         }
 
-        LineRenderer NewLine(string name, float width, int order)
+        LineRenderer NewLine(string name, float width, int order, bool rope = false)
         {
             var go = new GameObject(name); go.layer = 8; go.transform.SetParent(world.transform);
-            var line = go.AddComponent<LineRenderer>(); line.material = lineMaterial;
+            var line = go.AddComponent<LineRenderer>();
+            line.material = rope && ropeMaterial != null ? ropeMaterial : lineMaterial;
             line.positionCount = 2; line.startWidth = line.endWidth = width;
-            line.sortingOrder = order; line.numCapVertices = 4; return line;
+            line.sortingOrder = order; line.numCapVertices = 4;
+            if (rope && ropeMaterial != null) line.textureMode = LineTextureMode.Tile;
+            return line;
         }
 
-        GameObject Visual(string name, Vector2 position, Vector2 size, Color tint, Sprite sprite, int order)
+        GameObject Visual(string name, Vector2 position, Vector2 size, Color tint, Sprite sprite, int order, bool cover = false)
         {
             var go = new GameObject(name); go.layer = 8; go.transform.SetParent(world.transform);
             go.transform.position = position;
             var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = sprite; sr.color = tint; sr.sortingOrder = order;
-            go.transform.localScale = new Vector3(size.x / sprite.bounds.size.x, size.y / sprite.bounds.size.y, 1);
+            SetSpriteScale(go.transform, sprite, size, cover);
             return go;
+        }
+
+        void SetSpriteScale(Transform target, Sprite sprite, Vector2 size, bool cover = false)
+        {
+            Vector2 spriteSize = sprite.bounds.size;
+            float scaleX = size.x / spriteSize.x;
+            float scaleY = size.y / spriteSize.y;
+            float scale = cover ? Mathf.Max(scaleX, scaleY) : Mathf.Min(scaleX, scaleY);
+            target.localScale = Vector3.one * scale;
         }
 
         readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>();
@@ -486,6 +532,7 @@ namespace AnchorMaster.Workshop
             if (world != null) DestroyImmediate(world);
             foreach (var asset in ownedAssets) DestroyOwned(asset);
             foreach (var texture in styleTextures.Values) DestroyOwned(texture);
+            DestroyOwned(levelSelectFont);
             DestroyOwned(hudFont);
             if (ownsDefaultLevel) DestroyOwned(Level);
         }

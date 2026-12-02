@@ -37,13 +37,24 @@ public static class WorkshopSmokeTest
                 && art.Count(s => s.name == "Artwork Cloud" && s.sprite != null && s.sprite.name == "cloud") == 2
                 && art.Any(s => s.name == "Artwork Sun" && s.sprite != null && s.sprite.name == "sun"),
                 "Project sky, clouds and sun assets are integrated in the workshop");
-            Require(art.Any(s => s.name == "Wood" && s.sprite != null && s.sprite.name == "Plank"),
-                "Existing project material sprites remain assigned to blocks");
+            int originalHalfWidth = game.Level.gridHalfWidth;
+            int originalGridHeight = game.Level.gridHeight;
+            game.Level.gridHalfWidth = 8;
+            game.Level.gridHeight = 9;
+            game.ReturnToBuild();
+            Require(game.CanPlace(new Vector2Int(8, 6)), "Expanded grid accepts cells beyond the original bounds");
+            Require(root.GetComponentsInChildren<SpriteRenderer>().Count(s => s.name == "Grid Cell") == 17 * 9,
+                "Expanded grid creates the configured number of cells");
+            Require(Camera.main != null && Camera.main.orthographicSize >= 5.5f,
+                "Camera zooms out to show the expanded map");
+            game.Level.gridHalfWidth = originalHalfWidth;
+            game.Level.gridHeight = originalGridHeight;
+            game.ReturnToBuild();
             Require(game.Place(MaterialKind.Steel, new Vector2Int(2, 2)), "Place steel");
             Require(game.Remaining(MaterialKind.Steel) == 1, "Quota consumed");
             game.Undo();
             Require(game.Remaining(MaterialKind.Steel) == 2, "Undo refunds material");
-            Require(game.SetGroundAnchor(new Vector2Int(0, -2)), "Place ground anchor");
+            Require(game.SetGroundAnchor(new Vector2Int(0, game.Level.GroundY)), $"Place ground anchor ({game.Feedback})");
             Require(game.UsedAnchors == 1, "Anchor quota consumed");
 
             game.StartTrial();

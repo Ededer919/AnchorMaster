@@ -13,6 +13,8 @@ public sealed class WorkshopLevelEditor : EditorWindow
     WorkshopLevel current;
     BoardTool boardTool;
     Vector2 scroll;
+    Vector2 boardScroll;
+    float cellSize = 44;
 
     [MenuItem("AnchorMaster/关卡制作工具", false, 20)]
     static void Open() => GetWindow<WorkshopLevelEditor>("关卡制作");
@@ -93,6 +95,10 @@ public sealed class WorkshopLevelEditor : EditorWindow
         EditorGUILayout.PropertyField(serializedObject.FindProperty("duration"), new GUIContent("持续秒数"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("reversingWind"), new GUIContent("中途反转风向"));
         EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("地图尺寸", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("gridHalfWidth"), new GUIContent("半宽格数", "每侧格数。5 代表当前 11 格宽；8 代表 17 格宽。"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("gridHeight"), new GUIContent("高度格数", "当前从地面往上计算。6 代表现有高度；9 可容纳更高的塔。"));
+        EditorGUILayout.Space(4);
         EditorGUILayout.LabelField("玩家可用材料", EditorStyles.boldLabel);
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -108,21 +114,29 @@ public sealed class WorkshopLevelEditor : EditorWindow
     {
         EditorGUILayout.LabelField("起始地图", EditorStyles.boldLabel);
         boardTool = (BoardTool)GUILayout.Toolbar((int)boardTool,
-            new[] { "木板", "钢梁", "石块", "气球", "橡皮擦", "地锚" });
+            new[] { "木板", "钢梁", "石块", "蒲公英", "橡皮擦", "地锚" });
         EditorGUILayout.HelpBox("点击格子放置或替换起始部件；选择橡皮擦清除。地锚工具只作用于最底排。", MessageType.None);
-        for (int y = 3; y >= -2; y--)
+        cellSize = Mathf.Clamp((position.width - 58f) / (current.GridMaxX - current.GridMinX + 1), 28, 44);
+
+        float contentWidth = 24 + (current.GridMaxX - current.GridMinX + 1) * cellSize;
+        float contentHeight = (current.GridMaxY - current.GridMinY + 1) * cellSize + 26;
+        boardScroll = EditorGUILayout.BeginScrollView(boardScroll, GUILayout.Height(Mathf.Min(contentHeight + 4, 510)));
+        GUILayout.BeginVertical(GUILayout.Width(contentWidth));
+        for (int y = current.GridMaxY; y >= current.GridMinY; y--)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label(y.ToString(), GUILayout.Width(20), GUILayout.Height(38));
-                for (int x = -5; x <= 5; x++) DrawCell(x, y);
+                GUILayout.Label(y.ToString(), GUILayout.Width(20), GUILayout.Height(cellSize));
+                for (int x = current.GridMinX; x <= current.GridMaxX; x++) DrawCell(x, y);
             }
         }
         using (new EditorGUILayout.HorizontalScope())
         {
             GUILayout.Space(20);
-            for (int x = -5; x <= 5; x++) GUILayout.Label(x.ToString(), GUILayout.Width(44));
+            for (int x = current.GridMinX; x <= current.GridMaxX; x++) GUILayout.Label(x.ToString(), GUILayout.Width(cellSize));
         }
+        GUILayout.EndVertical();
+        EditorGUILayout.EndScrollView();
     }
 
     void DrawCell(int x, int y)
@@ -132,7 +146,7 @@ public sealed class WorkshopLevelEditor : EditorWindow
         string label = block == null ? "·" : MaterialLabel(block.material) + (block.grounded ? "\n⚓" : "");
         Color old = GUI.backgroundColor;
         GUI.backgroundColor = block == null ? new Color(.20f, .23f, .25f) : MaterialColor(block.material);
-        if (GUILayout.Button(label, GUILayout.Width(44), GUILayout.Height(cellSize))) EditCell(cell, block);
+        if (GUILayout.Button(label, GUILayout.Width(cellSize), GUILayout.Height(cellSize))) EditCell(cell, block);
         GUI.backgroundColor = old;
     }
 
@@ -148,9 +162,9 @@ public sealed class WorkshopLevelEditor : EditorWindow
         }
         else if (boardTool == BoardTool.ToggleGroundAnchor)
         {
-            if (index >= 0 && cell.y == -2 && blocks[index].material != MaterialKind.Balloon)
+            if (index >= 0 && cell.y == current.GroundY && blocks[index].material != MaterialKind.Balloon)
                 blocks[index].grounded = !blocks[index].grounded;
-            else if (cell.y != -2)
+            else if (cell.y != current.GroundY)
                 ShowNotification(new GUIContent("地锚只能设在最底排"));
         }
         else
@@ -176,12 +190,12 @@ public sealed class WorkshopLevelEditor : EditorWindow
         var blocks = current.startingBlocks ?? new BlockPlan[0];
         var duplicates = blocks.GroupBy(block => block.cell).Where(group => group.Count() > 1).Count();
         int balloons = blocks.Count(block => block.material == MaterialKind.Balloon);
-        EditorGUILayout.LabelField("检查", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("檢查", EditorStyles.boldLabel);
         if (duplicates > 0) EditorGUILayout.HelpBox("存在重复占用的格子。", MessageType.Error);
-        if (balloons == 0) EditorGUILayout.HelpBox("至少放置一个气球，否则关卡无法获胜。", MessageType.Error);
-        else if (balloons > 1) EditorGUILayout.HelpBox($"起始气球：{balloons} 个，必须全部留在安全区。", MessageType.Info);
-        if (blocks.Any(block => block.grounded && (block.cell.y != -2 || block.material == MaterialKind.Balloon)))
-            EditorGUILayout.HelpBox("地锚只能放在底排非气球部件上。", MessageType.Error);
+        if (balloons == 0) EditorGUILayout.HelpBox("至少放置一个蒲公英，否则关卡无法获胜。", MessageType.Error);
+        else if (balloons > 1) EditorGUILayout.HelpBox($"起始蒲公英：{balloons} 个，必须全部留在安全区。", MessageType.Info);
+        if (blocks.Any(block => block.grounded && (block.cell.y != current.GroundY || block.material == MaterialKind.Balloon)))
+            EditorGUILayout.HelpBox("地锚只能放在底排非蒲公英部件上。", MessageType.Error);
         if (current.windForce <= 0 || current.duration <= 0)
             EditorGUILayout.HelpBox("风力和持续时间必须大于 0。", MessageType.Error);
         if (current.wood < 0 || current.steel < 0 || current.stone < 0 || current.anchors < 0)
@@ -227,14 +241,15 @@ public sealed class WorkshopLevelEditor : EditorWindow
         if (current == null) return;
         var blocks = current.startingBlocks ?? new BlockPlan[0];
         bool invalid = blocks.GroupBy(block => block.cell).Any(group => group.Count() > 1)
-            || blocks.Any(block => block.cell.x < -5 || block.cell.x > 5 || block.cell.y < -2 || block.cell.y > 3)
-            || blocks.Any(block => block.grounded && (block.cell.y != -2 || block.material == MaterialKind.Balloon))
+            || blocks.Any(block => block.cell.x < current.GridMinX || block.cell.x > current.GridMaxX
+                || block.cell.y < current.GridMinY || block.cell.y > current.GridMaxY)
+            || blocks.Any(block => block.grounded && (block.cell.y != current.GroundY || block.material == MaterialKind.Balloon))
             || !blocks.Any(block => block.material == MaterialKind.Balloon)
             || current.windForce <= 0 || current.duration <= 0
             || current.wood < 0 || current.steel < 0 || current.stone < 0 || current.anchors < 0;
         if (invalid)
         {
-            EditorUtility.DisplayDialog("无法保存", "请先修正地图格子、气球、地锚或风暴参数错误。", "确定");
+            EditorUtility.DisplayDialog("无法保存", "请先修正地图格子、蒲公英、地锚或风暴参数错误。", "确定");
             return;
         }
         EditorUtility.SetDirty(current);

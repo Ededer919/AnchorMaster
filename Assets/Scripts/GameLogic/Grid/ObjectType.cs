@@ -49,7 +49,7 @@ public static class ObjectConfig
         new Config { name = "基岩", description = "不可摧毁地形\n随机生成在边缘", color = new Color(0.35f, 0.3f, 0.25f, 1f),
             mass = 100f, windSensitivity = 0f, gravityScale = 0f, bounciness = 0f, friction = 1f, maxCount = 0 },
         // 5: Balloon (protection target)
-        new Config { name = "气球", description = "保护目标\n飞出网格即失败", color = new Color(0.95f, 0.6f, 0.1f, 1f),
+        new Config { name = "蒲公英", description = "保护目标\n飞出网格即失败", color = new Color(0.95f, 0.6f, 0.1f, 1f),
             mass = 0.3f, windSensitivity = 1f, gravityScale = -0.3f, bounciness = 0f, friction = 0.3f, maxCount = 3 },
     };
 
@@ -67,6 +67,6 @@ public static class ObjectConfig
 
     public static readonly string[] BalloonNames =
     {
-        "气球A", "气球B", "气球C"
+        "蒲公英A", "蒲公英B", "蒲公英C"
     };
 }

@@ -106,7 +106,7 @@ public class DisasterWindController : MonoBehaviour
             WindStrength = disasterWindStrength
         });
 
-        UIManager.Instance?.UpdateStatus("暴风来袭! 保护气球!");
+        UIManager.Instance?.UpdateStatus("暴风来袭! 保护蒲公英!");
         uiBuilder?.UpdateWindButtonLabel(true);
 
         // Start wind VFX
@@ -162,8 +162,8 @@ public class DisasterWindController : MonoBehaviour
         restoringCam = true;
         physicsMerge.DissolvePhysics();
 
-        UIManager.Instance?.UpdateStatus("气球保住了! 胜利!");
-        GameFlowManager.Instance?.ShowResult(true, "气球存活! 通关!");
+        UIManager.Instance?.UpdateStatus("蒲公英保住了! 胜利!");
+        GameFlowManager.Instance?.ShowResult(true, "蒲公英存活! 通关!");
         Debug.Log("[Wind] Victory — balloons survived.");
     }
 
@@ -178,8 +178,8 @@ public class DisasterWindController : MonoBehaviour
         restoringCam = true;
         physicsMerge.DissolvePhysics();
 
-        UIManager.Instance?.UpdateStatus("气球飞走了! 失败!");
-        GameFlowManager.Instance?.ShowResult(false, "气球被吹出网格! 锚固失败!");
+        UIManager.Instance?.UpdateStatus("蒲公英飞走了! 失败!");
+        GameFlowManager.Instance?.ShowResult(false, "蒲公英被吹出网格! 锚固失败!");
         Debug.Log("[Wind] Failed — balloon blown out of grid.");
     }
 

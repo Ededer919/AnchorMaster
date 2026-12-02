@@ -1,4 +1,3 @@
-using System.Linq;
 using UnityEngine;
 
 namespace AnchorMaster.Workshop
@@ -6,19 +5,31 @@ namespace AnchorMaster.Workshop
     public partial class AnchorPuzzleGame
     {
         Font hudFont;
+        Font levelSelectFont;
+        bool showLevelSelect;
+        Vector2 levelSelectScroll;
+        Sprite levelSelectBackground;
+
+        void GetHudLayout(out float scale, out Vector2 offset)
+        {
+            scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
+            offset = new Vector2((Screen.width - 1440f * scale) * .5f,
+                (Screen.height - 900f * scale) * .5f);
+        }
 
         void OnGUI()
         {
             if (hudFont == null) hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            float sx = Screen.width / 1440f, sy = Screen.height / 900f;
+            GetHudLayout(out float scale, out Vector2 offset);
             var oldMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(sx, sy, 1));
+            GUI.matrix = Matrix4x4.TRS(offset, Quaternion.identity, new Vector3(scale, scale, 1));
             GUI.depth = 0;
             DrawHeader();
             DrawLeftPanel();
             DrawRightPanel();
             DrawFooter();
             if (CurrentPhase == Phase.Result) DrawResult();
+            if (showLevelSelect) DrawLevelSelectOverlay();
             GUI.matrix = oldMatrix;
         }
 
@@ -29,14 +40,112 @@ namespace AnchorMaster.Workshop
             Label(new Rect(25, 59, 360, 23), "ANCHOR LAB   /   结构防灾挑战", 13, new Color(.50f, .68f, .72f));
             Label(new Rect(390, 15, 650, 34), Level.title, 23, Color.white, true);
             Label(new Rect(391, 54, 660, 27), Level.briefing.Replace("基岩", "地面"), 14, new Color(.68f, .78f, .79f));
-            int levelCount = Mathf.Max(1, LevelCount);
-            int columns = Mathf.Min(levelCount, 10);
-            var labels = Enumerable.Range(0, levelCount).Select(i => (i + 1).ToString("00")).ToArray();
-            float gridHeight = 36 * Mathf.CeilToInt(levelCount / (float)columns);
-            int selected = GUI.SelectionGrid(new Rect(1075, 31, 285, gridHeight), LevelIndex, labels, columns,
-                Style(12, new Color(.82f, .90f, .90f), new Color(.11f, .16f, .19f)));
-            if (selected != LevelIndex) Initialize(selected);
-            Label(new Rect(1367, 38, 55, 22), "关卡", 12, new Color(.53f, .67f, .70f));
+            if (GUI.Button(new Rect(1075, 29, 285, 48),
+                $"选择关卡   {LevelIndex + 1:00} / {Mathf.Max(1, LevelCount):00}   ▾",
+                Style(14, new Color(.90f, .95f, .95f), new Color(.11f, .19f, .23f), true)))
+                showLevelSelect = true;
+        }
+
+        void DrawLevelSelectOverlay()
+        {
+            if (levelSelectBackground == null)
+                levelSelectBackground = Resources.Load<Sprite>("UI/Sprites/Objects/levelbackground");
+
+            Box(new Rect(0, 0, 1440, 900), new Color(.015f, .035f, .06f, .72f));
+            if (levelSelectBackground != null)
+            {
+                var oldColor = GUI.color;
+                GUI.color = new Color(1, 1, 1, .35f);
+                GUI.DrawTexture(new Rect(0, 0, 1440, 900), levelSelectBackground.texture,
+                    ScaleMode.ScaleAndCrop, true);
+                GUI.color = oldColor;
+            }
+
+            Box(new Rect(144, 94, 1152, 712), new Color(.025f, .055f, .075f, .92f));
+            LevelSelectLabel(new Rect(190, 122, 720, 46), "选择关卡", 30, Color.white, true);
+            LevelSelectLabel(new Rect(192, 168, 780, 25), "选择一张关卡卡片，继续你的锚固挑战。", 14, new Color(.65f, .78f, .80f));
+            if (GUI.Button(new Rect(1200, 117, 60, 44), "关闭", LevelSelectStyle(13, Color.white, new Color(.16f, .24f, .28f))))
+                showLevelSelect = false;
+
+            int count = Mathf.Max(1, LevelCount);
+            int columns = Mathf.Min(3, count);
+            int rows = Mathf.CeilToInt(count / (float)columns);
+            const float cardWidth = 260;
+            const float cardHeight = 220;
+            const float gapX = 26;
+            const float gapY = 18;
+            float contentHeight = rows * cardHeight + (rows - 1) * gapY;
+            var viewport = new Rect(170, 214, 1100, 548);
+            var content = new Rect(0, 0, viewport.width, Mathf.Max(viewport.height, contentHeight));
+            levelSelectScroll = GUI.BeginScrollView(viewport, levelSelectScroll, content, false, contentHeight > viewport.height);
+
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / columns;
+                int column = i % columns;
+                int itemsInRow = Mathf.Min(columns, count - row * columns);
+                float rowWidth = itemsInRow * cardWidth + (itemsInRow - 1) * gapX;
+                float startX = (viewport.width - rowWidth) * .5f;
+                var cardRect = new Rect(startX + column * (cardWidth + gapX),
+                    row * (cardHeight + gapY), cardWidth, cardHeight);
+                bool selected = i == LevelIndex;
+                Box(cardRect, selected ? new Color(.10f, .35f, .39f, .98f) : new Color(.08f, .13f, .17f, .96f));
+
+                var imageRect = new Rect(cardRect.x + 8, cardRect.y + 8, cardRect.width - 16, 146);
+                if (levelSelectBackground != null)
+                {
+                    var oldColor = GUI.color;
+                    GUI.color = selected ? Color.white : new Color(.78f, .84f, .9f, 1);
+                    GUI.DrawTexture(imageRect, levelSelectBackground.texture, ScaleMode.ScaleAndCrop, true);
+                    GUI.color = oldColor;
+                }
+                Box(imageRect, new Color(.015f, .035f, .06f, selected ? .22f : .38f));
+                LevelSelectLabel(new Rect(imageRect.x + 12, imageRect.y + 8, 82, 52),
+                    (i + 1).ToString("00"), 38, Color.white, true);
+
+                string title = i < workshopLevels.Length && workshopLevels[i] != null
+                    ? WorkshopText.Simplify(workshopLevels[i].title) : $"第 {i + 1} 关";
+                Box(new Rect(cardRect.x + 8, cardRect.y + 162, cardRect.width - 16, 48),
+                    selected ? new Color(.045f, .23f, .25f, .98f) : new Color(.035f, .065f, .085f, .98f));
+                LevelSelectLabel(new Rect(cardRect.x + 20, cardRect.y + 169, cardRect.width - 40, 34), title,
+                    18, selected ? new Color(.75f, .98f, .91f) : Color.white, true);
+
+                if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
+                {
+                    Initialize(i);
+                    showLevelSelect = false;
+                }
+            }
+            GUI.EndScrollView();
+        }
+
+        GUIStyle LevelSelectStyle(int size, Color color, Color background, bool bold = false)
+        {
+            var style = Style(size, color, background, bold);
+            style.font = GetLevelSelectFont();
+            return style;
+        }
+
+        void LevelSelectLabel(Rect rect, string text, int size, Color color, bool bold = false)
+        {
+            GUI.Label(rect, WorkshopText.Simplify(text), new GUIStyle(GUI.skin.label)
+            {
+                font = GetLevelSelectFont(),
+                fontSize = size,
+                fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                normal = { textColor = color },
+                clipping = TextClipping.Clip
+            });
+        }
+
+        Font GetLevelSelectFont()
+        {
+            if (levelSelectFont == null)
+                levelSelectFont = Font.CreateDynamicFontFromOSFont(
+                    new[] { "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI" }, 32);
+            return levelSelectFont != null ? levelSelectFont : hudFont;
         }
 
         void DrawLeftPanel()
@@ -75,7 +184,7 @@ namespace AnchorMaster.Workshop
                 if (GUI.Button(rect, title + "\n" + row.Item3, Style(14, chosen ? Color.white : new Color(.77f, .84f, .84f), chosen ? new Color(.06f, .40f, .42f) : new Color(.11f, .16f, .18f), chosen)))
                 { tool = row.Item1; selectedEndpoint = null; }
             }
-            if (GUI.Button(new Rect(39, 714, 120, 40), "撤销  Z", Style(14, Color.white, new Color(.13f, .20f, .22f)))) Undo();
+                if (GUI.Button(new Rect(39, 714, 120, 40), "撤销  Z", Style(14, Color.white, new Color(.13f, .20f, .22f)))) Undo();
             if (GUI.Button(new Rect(169, 714, 120, 40), "提示", Style(14, Color.white, new Color(.13f, .20f, .22f)))) showHint = !showHint;
             if (showHint)
             {
@@ -130,7 +239,7 @@ namespace AnchorMaster.Workshop
             else Label(new Rect(394, 439, 680, 60), "方案已保留，修改一条受力路径后再试。", 14, new Color(.71f, .80f, .79f));
             if (GUI.Button(new Rect(393, 520, 270, 54), "保留方案并调整", Style(17, Color.white, new Color(.08f, .42f, .43f), true))) ReturnToBuild();
             if (GUI.Button(new Rect(682, 520, 180, 54), "重玩本关", Style(15, Color.white, new Color(.13f, .20f, .22f)))) ResetBlueprint();
-            if (GUI.Button(new Rect(881, 520, 190, 54), LevelIndex < 4 ? "下一关" : "再挑战", Style(15, Color.white, new Color(.13f, .20f, .22f)))) Initialize((LevelIndex + 1) % 5);
+            if (GUI.Button(new Rect(881, 520, 190, 54), LevelIndex < LevelCount - 1 ? "下一关" : "再挑战", Style(15, Color.white, new Color(.13f, .20f, .22f)))) Initialize((LevelIndex + 1) % Mathf.Max(1, LevelCount));
         }
 
         void DrawWindArrow(Rect rect, bool reversal)

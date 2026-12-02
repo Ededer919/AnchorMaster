@@ -544,6 +544,6 @@ public class SceneBuilder : MonoBehaviour
         }
 
         if (balloonCount > 0)
-            UIManager.Instance?.UpdateStatus($"已生成 {balloonCount} 个气球 — 用建材保护它们!");
+            UIManager.Instance?.UpdateStatus($"已生成 {balloonCount} 个蒲公英 — 用建材保护它们!");
     }
 }

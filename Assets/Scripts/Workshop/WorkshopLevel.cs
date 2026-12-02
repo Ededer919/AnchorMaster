@@ -43,7 +43,7 @@ namespace AnchorMaster.Workshop
             {
                 case MaterialKind.Steel: return .8f;
                 case MaterialKind.Stone: return .35f;
-                case MaterialKind.Balloon: return 1.35f;
+                case MaterialKind.Balloon: return 2.4f;
                 default: return 1f;
             }
         }
@@ -75,7 +75,15 @@ namespace AnchorMaster.Workshop
         public int wood = 4, steel = 2, stone = 1, anchors = 3;
         public float duration = 10, windForce = 10;
         public bool reversingWind;
+        [Min(5)] public int gridHalfWidth = 5;
+        [Min(2)] public int gridHeight = 6;
         public BlockPlan[] startingBlocks;
+
+        public int GridMinX => -Mathf.Max(5, gridHalfWidth);
+        public int GridMaxX => Mathf.Max(5, gridHalfWidth);
+        public int GridMinY => -2;
+        public int GridMaxY => GridMinY + Mathf.Max(6, gridHeight) - 1;
+        public int GroundY => GridMinY;
 
         public static WorkshopLevel CreateDefault(int index)
         {
@@ -88,15 +96,15 @@ namespace AnchorMaster.Workshop
             {
                 case 0:
                     level.title = "第一枚地锚";
-                    level.briefing = "把小塔固定在地面上，保住顶端的气球。先试一次不放锚，再比较结果。";
-                    level.hint = "地锚固定底层部件；蓝色结构锚可以加固塔身或气球连接。";
+                    level.briefing = "把小塔固定在地面上，保住顶端的蒲公英。先试一次不放锚，再比较结果。";
+                    level.hint = "地锚固定底层部件；蓝色结构锚可以加固塔身或蒲公英连接。";
                     level.windForce = 8; level.anchors = 3;
                     for (int y = -2; y <= 0; y++) add(0, y, MaterialKind.Wood);
                     add(0, 1, MaterialKind.Balloon);
                     break;
                 case 1:
                     level.title = "悬臂的代价";
-                    level.briefing = "气球挂在悬臂末端。只钉住底座，细长的连接也可能撕裂。";
+                    level.briefing = "蒲公英挂在悬臂末端。只钉住底座，细长的连接也可能撕裂。";
                     level.hint = "从底层向外搭一根支撑，让力通过两条路径传回地面。";
                     level.windForce = 11; level.anchors = 3;
                     for (int y = -2; y <= 0; y++) add(-1, y, MaterialKind.Wood);
@@ -105,7 +113,7 @@ namespace AnchorMaster.Workshop
                     break;
                 case 2:
                     level.title = "两边都要守住";
-                    level.briefing = "两个气球必须全部留在安全区。分配锚点，或把两座塔连起来。";
+                    level.briefing = "两个蒲公英必须全部留在安全区。分配锚点，或把两座塔连起来。";
                     level.hint = "用横梁分摊负载，比在两座塔上重复加固更省锚点。";
                     level.windForce = 10; level.anchors = 4; level.steel = 4;
                     foreach (int x in new[] { -2, 2 })

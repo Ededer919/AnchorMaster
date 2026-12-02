@@ -22,24 +22,18 @@ MonoBehaviour:
   duration: 10
   windForce: 8
   reversingWind: 0
+  gridHalfWidth: 5
+  gridHeight: 6
   startingBlocks:
-  - cell: {x: 0, y: -2}
-    material: 0
+  - cell: {x: 0, y: 0}
+    material: 3
     preset: 1
     grounded: 0
   - cell: {x: 0, y: -1}
     material: 0
     preset: 1
     grounded: 0
-  - cell: {x: 0, y: 0}
+  - cell: {x: 0, y: -2}
     material: 0
     preset: 1
-    grounded: 0
-  - cell: {x: 0, y: 1}
-    material: 0
-    preset: 1
-    grounded: 0
-  - cell: {x: 0, y: 2}
-    material: 3
-    preset: 1
-    grounded: 0
+    grounded: 1

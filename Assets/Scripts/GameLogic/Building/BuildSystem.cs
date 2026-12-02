@@ -67,7 +67,7 @@ public class BuildSystem : MonoBehaviour
     {
         if (type == ObjectType.Balloon)
         {
-            UIManager.Instance?.UpdateStatus("气球已自动生成在网格上!");
+            UIManager.Instance?.UpdateStatus("蒲公英已自动生成在网格上!");
             return null;
         }
 
@@ -150,7 +150,7 @@ public class BuildSystem : MonoBehaviour
     {
         if (type == ObjectType.Balloon)
         {
-            UIManager.Instance?.UpdateStatus("气球已自动生成在网格上!");
+            UIManager.Instance?.UpdateStatus("蒲公英已自动生成在网格上!");
             return false;
         }
 
@@ -177,7 +177,7 @@ public class BuildSystem : MonoBehaviour
 
         if (balloonCount == 0)
         {
-            UIManager.Instance?.UpdateStatus("未找到气球!");
+            UIManager.Instance?.UpdateStatus("未找到蒲公英!");
             return false;
         }
 
@@ -207,7 +207,7 @@ public class BuildSystem : MonoBehaviour
 
         if (bestCell.x < 0)
         {
-            UIManager.Instance?.UpdateStatus("气球周围已无空位!");
+            UIManager.Instance?.UpdateStatus("蒲公英周围已无空位!");
             return false;
         }
 
@@ -233,7 +233,7 @@ public class BuildSystem : MonoBehaviour
     {
         if (type == ObjectType.Balloon)
         {
-            UIManager.Instance?.UpdateStatus("气球已自动生成在网格上!");
+            UIManager.Instance?.UpdateStatus("蒲公英已自动生成在网格上!");
             return;
         }
 

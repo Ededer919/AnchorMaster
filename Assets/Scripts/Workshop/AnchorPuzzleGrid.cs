@@ -21,12 +21,13 @@ namespace AnchorMaster.Workshop
             sceneryClouds.Clear();
             float height = viewCamera.orthographicSize * 2;
             float width = height * viewCamera.aspect;
+            float skyTop = Level.GridMaxY + 1.5f;
             Visual("Artwork Sky", viewCamera.transform.position, new Vector2(width * 1.08f, height * 1.08f),
-                Color.white, AssetSprite("sky1"), -20);
-            Visual("Artwork Sun", new Vector2(-width * .36f, 4.45f), Vector2.one * .9f,
+                Color.white, AssetSprite("sky1"), -20, true);
+            Visual("Artwork Sun", new Vector2(Level.GridMinX + 2.1f, skyTop - .1f), Vector2.one * .9f,
                 Color.white, AssetSprite("sun"), -11);
-            AddSceneryCloud(new Vector2(-2.7f, 4.25f), new Vector2(3.4f, 1.2f), .12f, width * .18f);
-            AddSceneryCloud(new Vector2(4.1f, 3.85f), new Vector2(2.4f, .86f), -.08f, width * .12f);
+            AddSceneryCloud(new Vector2(Level.GridMinX + width * .28f, skyTop - .25f), new Vector2(3.4f, 1.2f), .12f, width * .18f);
+            AddSceneryCloud(new Vector2(Level.GridMinX + width * .75f, skyTop - .65f), new Vector2(2.4f, .86f), -.08f, width * .12f);
         }
 
         void AddSceneryCloud(Vector2 position, Vector2 size, float speed, float range)
@@ -50,30 +51,33 @@ namespace AnchorMaster.Workshop
 
         void BuildPlacementGrid()
         {
-            Visual("Grid Shadow", new Vector2(0, .43f), new Vector2(11.22f, 6.22f),
+            int minX = Level.GridMinX, maxX = Level.GridMaxX;
+            int minY = Level.GridMinY, maxY = Level.GridMaxY;
+            float width = maxX - minX + 1, height = maxY - minY + 1;
+            Visual("Grid Shadow", new Vector2((minX + maxX) * .5f, (minY + maxY) * .5f), new Vector2(width + .22f, height + .22f),
                 new Color(.025f, .055f, .085f, .52f), square, -9);
-            for (int x = -5; x <= 5; x++)
-                for (int y = -2; y <= 3; y++)
+            for (int x = minX; x <= maxX; x++)
+                for (int y = minY; y <= maxY; y++)
                     Visual("Grid Cell", new Vector2(x, y), Vector2.one * .98f,
                         (x + y) % 2 == 0 ? new Color(.085f, .15f, .20f, .78f) : new Color(.095f, .165f, .215f, .78f), square, -8);
 
             var ink = new Color(.25f, .48f, .56f, .58f);
-            for (int x = -5; x <= 6; x++)
-                GridLine("Grid Vertical", new Vector2(x - .5f, -2.5f), new Vector2(x - .5f, 3.5f), .012f, ink);
-            for (int y = -2; y <= 4; y++)
-                GridLine("Grid Horizontal", new Vector2(-5.5f, y - .5f), new Vector2(5.5f, y - .5f), .012f, ink);
+            for (int x = minX; x <= maxX + 1; x++)
+                GridLine("Grid Vertical", new Vector2(x - .5f, minY - .5f), new Vector2(x - .5f, maxY + .5f), .012f, ink);
+            for (int y = minY; y <= maxY + 1; y++)
+                GridLine("Grid Horizontal", new Vector2(minX - .5f, y - .5f), new Vector2(maxX + .5f, y - .5f), .012f, ink);
 
             var border = NewLine("Grid Border", .035f, -6);
             border.positionCount = 4; border.loop = true;
-            border.SetPositions(new[] { new Vector3(-5.5f, -2.5f), new Vector3(-5.5f, 3.5f),
-                new Vector3(5.5f, 3.5f), new Vector3(5.5f, -2.5f) });
+            border.SetPositions(new[] { new Vector3(minX - .5f, minY - .5f), new Vector3(minX - .5f, maxY + .5f),
+                new Vector3(maxX + .5f, maxY + .5f), new Vector3(maxX + .5f, minY - .5f) });
             border.startColor = border.endColor = new Color(.32f, .64f, .69f, .8f);
 
             // A visual baseline only: there are no bedrock blocks or hidden floor colliders.
-            GridLine("Ground Baseline", new Vector2(-5.65f, -2.55f), new Vector2(5.65f, -2.55f),
+            GridLine("Ground Baseline", new Vector2(minX - .65f, minY - .55f), new Vector2(maxX + .65f, minY - .55f),
                 .06f, new Color(.40f, .79f, .73f));
-            for (int x = -5; x <= 5; x++)
-                GridLine("Ground Tick", new Vector2(x, -2.58f), new Vector2(x, -2.72f),
+            for (int x = minX; x <= maxX; x++)
+                GridLine("Ground Tick", new Vector2(x, minY - .58f), new Vector2(x, minY - .72f),
                     .025f, new Color(.28f, .52f, .53f));
 
             placementPreview = new GameObject("Placement Preview");
@@ -104,7 +108,8 @@ namespace AnchorMaster.Workshop
             bool materialTool = tool == WorkshopTool.Wood || tool == WorkshopTool.Steel || tool == WorkshopTool.Stone;
             bool moving = draggedCell.HasValue;
             // Keep feedback near the board, and hide it while using side panels.
-            if (Mathf.Abs(cell.x) > 6 || cell.y < -3 || cell.y > 4) return;
+            if (cell.x < Level.GridMinX - 1 || cell.x > Level.GridMaxX + 1
+                || cell.y < Level.GridMinY - 1 || cell.y > Level.GridMaxY + 1) return;
             var kind = tool == WorkshopTool.Steel ? MaterialKind.Steel : tool == WorkshopTool.Stone ? MaterialKind.Stone : MaterialKind.Wood;
             bool valid = CanPlace(cell) && (!materialTool || Remaining(kind) > 0);
             if (moving) valid = CanPlace(cell) || cell == draggedCell.Value;
@@ -113,7 +118,7 @@ namespace AnchorMaster.Workshop
                 var block = plan.Find(b => b.cell == cell);
                 valid = block != null;
                 if (tool == WorkshopTool.GroundAnchor)
-                    valid = block != null && cell.y == -2 && block.material != MaterialKind.Balloon &&
+                    valid = block != null && cell.y == Level.GroundY && block.material != MaterialKind.Balloon &&
                         (block.grounded || UsedAnchors < Level.anchors);
                 else if (tool == WorkshopTool.Move) valid = block != null && !block.preset;
                 else if (tool == WorkshopTool.Reinforce && selectedEndpoint.HasValue)
@@ -128,8 +133,7 @@ namespace AnchorMaster.Workshop
             if (previewBlock.enabled)
             {
                 previewBlock.sprite = AssetSprite(kind == MaterialKind.Wood ? "Plank" : kind == MaterialKind.Steel ? "SteelBeam" : "StoneWall");
-                var size = previewBlock.sprite.bounds.size;
-                previewBlock.transform.localScale = new Vector3(.78f / size.x, .78f / size.y, 1);
+                SetSpriteScale(previewBlock.transform, previewBlock.sprite, Vector2.one * .78f);
                 previewBlock.color = new Color(tint.r, tint.g, tint.b, .5f);
             }
         }
